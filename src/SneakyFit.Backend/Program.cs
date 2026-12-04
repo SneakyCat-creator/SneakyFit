@@ -4,9 +4,15 @@ using System.Text.Json;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
 using SneakyFit.Backend;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+});
 builder.Logging.ClearProviders(); builder.Logging.AddConsole(); builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.WebHost.ConfigureKestrel(server =>
 {
@@ -46,6 +52,7 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+app.UseForwardedHeaders();
 var store = app.Services.GetRequiredService<Store>();
 if (args.FirstOrDefault()?.StartsWith("--", StringComparison.Ordinal) == true && args[0] is "--create-user" or "--create-invite" or "--revoke-device" or "--list-devices" or "--backup")
 {
@@ -80,6 +87,12 @@ app.Use(async (context, next) =>
 {
     context.Response.Headers.XContentTypeOptions = "nosniff";
     context.Response.Headers.CacheControl = "no-store";
+    if (context.Request.Path.StartsWithSegments("/sneakyfit"))
+    {
+        context.Response.Headers["Referrer-Policy"] = "no-referrer";
+        context.Response.Headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()";
+        context.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+    }
     try { await next(); }
     catch (ApiException error)
     {
@@ -99,6 +112,9 @@ app.Use(async (context, next) =>
         context.Response.StatusCode = 500; await context.Response.WriteAsJsonAsync(new { error = "Не удалось выполнить запрос." }, context.RequestAborted);
     }
 });
+var staticTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+staticTypes.Mappings[".webmanifest"] = "application/manifest+json";
+app.UseDefaultFiles(); app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = staticTypes });
 app.UseRouting(); app.UseRateLimiter();
 app.Use(async (context, next) =>
 {
@@ -164,6 +180,7 @@ app.MapPut("/api/foods/personal", async (CatalogProduct product, HttpContext con
     var saved = db.SavePersonal(User(context), product with { Id = canonical.Id, Barcode = canonical.Barcode, Source = canonical.Source, SourceUrl = canonical.SourceUrl }, revision.Length == 0 ? null : revision);
     context.Response.Headers.ETag = '"' + saved.Revision + '"'; return saved;
 });
+app.MapMobileEndpoints();
 await app.RunAsync();
 
 public partial class Program { }

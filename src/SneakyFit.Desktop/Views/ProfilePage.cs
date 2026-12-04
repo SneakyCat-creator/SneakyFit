@@ -11,14 +11,32 @@ namespace SneakyFit.Desktop;
 public partial class MainWindow
 {
     private TextBox? _profileWeightInput, _profileHeightInput;
+    private const string PersonalSection = "О себе";
+    private readonly HashSet<string> _expandedSettings = [];
+    private Expander? _personalSection;
 
     private void OpenProfileWeight() => OpenProfileField(focusHeight: false);
 
-    private void OpenProfileField(bool focusHeight)
+    private void OpenPersonalSettings()
     {
         if (!CloseDrawer()) return;
-        _menuTab = "Настройки";
-        Navigate("profile");
+        _expandedSettings.Add(PersonalSection);
+        if (_page == "profile" && _personalSection is not null)
+        {
+            _selectMenuTab?.Invoke("Настройки");
+            _personalSection.IsExpanded = true;
+        }
+        else
+        {
+            _menuTab = "Настройки";
+            Navigate("profile");
+        }
+    }
+
+    private void OpenProfileField(bool focusHeight)
+    {
+        OpenPersonalSettings();
+        if (_page != "profile" || _menuTab != "Настройки" || DrawerOverlay.Visibility == Visibility.Visible) return;
         TextBox? Target() => focusHeight ? _profileHeightInput : _profileWeightInput;
         var input = Target();
         if (input is null) return;
@@ -32,20 +50,7 @@ public partial class MainWindow
     private UIElement ProfilePage()
     {
         _refreshProfile = null; _refreshFoods = null;
-        UIElement Section(string title, UIElement content) => M(S(M(T(title, HeadingSize, Ink, true), bottom: 18), content), bottom: 34);
-        var meals = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = MealSettings() };
-        _refreshProfile += () => meals.Content = MealSettings();
-        var personal = S(Section("О себе", PersonalSettings()), Section("Питание", NutritionSettings()), Section("Фиткот", AdvisorSettings()));
-        var technical = S(Section("Приёмы пищи", meals), Section("Каталог", CatalogSettings()), Section("Профиль в файле", DataSettings()), Section("Обновления", UpdateSettings()));
-        var main = Pair(personal, technical, 1, 1, 44);
-        main.HorizontalAlignment = HorizontalAlignment.Stretch;
-        foreach (var type in new[] { typeof(TextBox), typeof(ComboBox), typeof(Button) })
-        {
-            var style = new Style(type, (Style)System.Windows.Application.Current.FindResource(type));
-            style.Setters.Add(new Setter(Control.MinHeightProperty, 44d));
-            style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(14, 10, 14, 10)));
-            main.Resources.Add(type, style);
-        }
+        var main = SettingsPage();
         var refreshMain = _refreshProfile;
         var foods = new ContentControl { HorizontalContentAlignment = HorizontalAlignment.Stretch };
         _refreshFoods = () => foods.Content = FoodsPage();
@@ -91,7 +96,18 @@ public partial class MainWindow
         var profile = _session.Data.Profile; var today = DateOnly.FromDateTime(DateTime.Now); int years = today.Year - profile.BirthDate.Year; if (profile.BirthDate > today.AddYears(-years)) years--;
         var name = Input(profile.Name); var height = Input(profile.HeightCm > 0 ? N(profile.HeightCm) : "");
         var age = Input(profile.BirthDate == DateOnly.MinValue ? "" : years.ToString()); var sex = Select(["Не указан", "Женский", "Мужской"], (int)profile.Sex);
-        var lastWeight = _session.Data.Weight.MaxBy(w => w.RecordedAt)?.Kilograms; var weight = Input(lastWeight is { } kg ? N(kg, "0.#") : "");
+        var lastWeight = _session.Data.Weight.MaxBy(w => w.RecordedAt)?.Kilograms;
+        var savedWeightText = lastWeight is { } kg ? N(kg, "0.##") : "";
+        var weight = Input(savedWeightText);
+        _refreshProfile += () =>
+        {
+            var latest = _session.Data.Weight.MaxBy(w => w.RecordedAt)?.Kilograms;
+            if (latest == lastWeight) return;
+            var editing = weight.Text != savedWeightText;
+            lastWeight = latest;
+            savedWeightText = latest is { } value ? N(value, "0.##") : "";
+            if (!editing) weight.Text = savedWeightText;
+        };
         _profileWeightInput = weight; _profileHeightInput = height;
         System.Windows.Automation.AutomationProperties.SetName(weight, "Вес, кг");
         System.Windows.Automation.AutomationProperties.SetName(height, "Рост, см");
@@ -103,13 +119,14 @@ public partial class MainWindow
             var current = _session.Data.Profile;
             _session.SaveProfile(current with { Name = name.Text.Trim(), HeightCm = Num(height, "Рост", 50, 260), BirthDate = newAge == years ? current.BirthDate : today.AddYears(-newAge), Sex = (BiologicalSex)sex.SelectedIndex },
                 newWeight != lastWeight ? new WeightEntry(Guid.NewGuid(), DateTime.Now, newWeight) : null);
-            lastWeight = newWeight; years = newAge; Notify("Профиль сохранён ✓");
+            savedWeightText = weight.Text; years = newAge; Notify("Профиль сохранён ✓");
         })), top: 10));
     }
-    private UIElement NutritionSettings()
+    private UIElement NutritionSettings(out TextBlock normLabel)
     {
         var profile = _session.Data.Profile; var target = profile.DefaultTarget;
-        var norm = T("", MetricSize, Purple, true); var calculation = T("", CaptionSize, Muted);
+        var norm = T("", MetricSize, Purple, true); normLabel = norm;
+        var calculation = T("", CaptionSize, Muted);
         var goalButton = Btn("", GoalDrawer);
         void Refresh()
         {

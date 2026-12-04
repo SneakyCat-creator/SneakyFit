@@ -135,17 +135,52 @@ public sealed record Workspace(int SchemaVersion, bool IsDemo, Profile Profile, 
     List<DiaryDay> Days, List<WeightEntry> Weight, List<BodyMeasurement> Measurements)
 {
     public const int CurrentSchemaVersion = 3;
+    // Stored in the same atomic profile write as imported foods. A lost ACK must
+    // not replay an old phone scan over a later edit or restore a deleted food.
+    public List<string> ImportedMobileItems { get; init; } = [];
 }
 
 public sealed record BalanceLedger(decimal FoodReserve, decimal StepsCredit, decimal WorkoutsCredit, int ClosedDays)
 {
+    public bool IncludesFood { get; init; }
+    public bool IncludesActivityEstimate { get; init; }
+    public bool MissingStepEstimate { get; init; }
+    public bool MissingWorkoutEstimate { get; init; }
     public decimal Combined => FoodReserve + StepsCredit + WorkoutsCredit;
-    public static BalanceLedger Before(IEnumerable<DiaryDay> days, DateOnly before, int windowDays = 7)
+
+    public static BalanceLedger ForDay(DiaryDay day)
+    {
+        var includesFood = day.HasFoodRecord;
+        // A day with activity alone contributes its recorded credit, never an unused food budget.
+        return new(includesFood ? day.Remaining : 0, day.ActivityCalories(ActivityKind.Steps),
+            day.ActivityCalories(ActivityKind.Workout), day.HasActualRecord ? 1 : 0)
+        {
+            IncludesFood = includesFood,
+            IncludesActivityEstimate = day.RecordedActivities.Any(a => a.EstimatedCalories.HasValue),
+            MissingStepEstimate = day.RecordedActivities.Any(a => a.Kind == ActivityKind.Steps && a.EstimatedCalories is null),
+            MissingWorkoutEstimate = day.RecordedActivities.Any(a => a.Kind == ActivityKind.Workout && a.EstimatedCalories is null)
+        };
+    }
+
+    public static DateOnly HistoryEnd(DateOnly before)
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
-        var closed = days.Where(d => d.Date >= before.AddDays(-windowDays) && d.Date < before && d.Date < today && d.HasActualRecord).ToArray();
-        return new(closed.Where(d => d.HasFoodRecord).Sum(d => d.Remaining), closed.Sum(d => d.ActivityCalories(ActivityKind.Steps)),
-            closed.Sum(d => d.ActivityCalories(ActivityKind.Workout)), closed.Length);
+        return before < today ? before : today;
+    }
+
+    public static BalanceLedger Before(IEnumerable<DiaryDay> days, DateOnly before, int windowDays = 7)
+    {
+        var end = HistoryEnd(before);
+        var start = end.AddDays(-windowDays);
+        var recorded = days.Where(d => d.Date >= start && d.Date < end && d.HasActualRecord).Select(ForDay).ToArray();
+        return new(recorded.Sum(d => d.FoodReserve), recorded.Sum(d => d.StepsCredit),
+            recorded.Sum(d => d.WorkoutsCredit), recorded.Length)
+        {
+            IncludesFood = recorded.Any(d => d.IncludesFood),
+            IncludesActivityEstimate = recorded.Any(d => d.IncludesActivityEstimate),
+            MissingStepEstimate = recorded.Any(d => d.MissingStepEstimate),
+            MissingWorkoutEstimate = recorded.Any(d => d.MissingWorkoutEstimate)
+        };
     }
 }
 

@@ -65,7 +65,8 @@ public partial class MainWindow : Window
         };
         _calendarTimer.Start();
         StartAdvisor();
-        Closed += (_, _) => { _advisorTimer.Stop(); _advisorLifetime.Cancel(); _calendarTimer.Stop(); _toastTimer.Stop(); _releaseDrawer?.Invoke(); while (_dialogHistory.TryPop(out var frame)) frame.Release?.Invoke(); _session.Changed -= SessionChanged; _updateLifetime.Cancel(); };
+        StartPhoneSync();
+        Closed += (_, _) => { _advisorTimer.Stop(); _advisorLifetime.Cancel(); _calendarTimer.Stop(); _toastTimer.Stop(); _phoneTimer.Stop(); _phoneLifetime.Cancel(); _releaseDrawer?.Invoke(); while (_dialogHistory.TryPop(out var frame)) frame.Release?.Invoke(); _session.Changed -= SessionChanged; _updateLifetime.Cancel(); };
         Render();
     }
     private static string N(decimal value, string format = "0") => value.ToString(format, Ru);

@@ -27,7 +27,7 @@ internal sealed class CatalogClient(Guid profileId)
             DateTime.UtcNow >= certificate.NotBefore.ToUniversalTime() && DateTime.UtcNow <= certificate.NotAfter.ToUniversalTime() &&
             CryptographicOperations.FixedTimeEquals(SHA256.HashData(certificate.RawData), pin);
         var client = new HttpClient(handler) { BaseAddress = Endpoint, Timeout = Timeout.InfiniteTimeSpan };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("SneakyFit/1.2.1 (Windows desktop)");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd($"SneakyFit/{typeof(CatalogClient).Assembly.GetName().Version!.ToString(3)} (Windows desktop)");
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         return client;
     }
@@ -35,6 +35,20 @@ internal sealed class CatalogClient(Guid profileId)
     public Task<CatalogProduct> Barcode(string barcode, CancellationToken ct) => Send<CatalogProduct>(HttpMethod.Get, "api/catalog/barcode/" + Uri.EscapeDataString(barcode.Trim()), null, ct, authenticated: false);
     public Task<CatalogProduct> Product(string id, CancellationToken ct) => Send<CatalogProduct>(HttpMethod.Get, "api/catalog/product?id=" + Uri.EscapeDataString(id), null, ct, authenticated: false);
     public Task<PersonalProducts> Personal(CancellationToken ct) => Send<PersonalProducts>(HttpMethod.Get, "api/foods/personal", null, ct);
+    private static object PhoneMeals(IEnumerable<SneakyFit.Domain.MealTemplate> meals) => new
+    {
+        meals = meals.Select(meal => new { name = meal.Name, time = meal.Time.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) }).ToArray()
+    };
+    public Task<MobilePairing> PairPhone(IEnumerable<SneakyFit.Domain.MealTemplate> meals, CancellationToken ct) =>
+        Send<MobilePairing>(HttpMethod.Post, "api/mobile/pair", PhoneMeals(meals), ct);
+    public async Task UpdatePhoneMeals(IEnumerable<SneakyFit.Domain.MealTemplate> meals, CancellationToken ct) =>
+        _ = await Send<JsonElement>(HttpMethod.Put, "api/mobile/settings", PhoneMeals(meals), ct);
+    public Task<MobileDeviceList> Phones(CancellationToken ct) => Send<MobileDeviceList>(HttpMethod.Get, "api/mobile/devices", null, ct);
+    public async Task RevokePhone(string id, CancellationToken ct) =>
+        _ = await Send<JsonElement>(HttpMethod.Delete, "api/mobile/devices/" + Uri.EscapeDataString(id), null, ct);
+    public Task<MobileInbox> PhoneInbox(CancellationToken ct) => Send<MobileInbox>(HttpMethod.Get, "api/mobile/inbox", null, ct);
+    public async Task AcknowledgePhoneInbox(IEnumerable<string> ids, CancellationToken ct) =>
+        _ = await Send<JsonElement>(HttpMethod.Post, "api/mobile/inbox/ack", new { ids = ids.ToArray() }, ct);
     public async Task<DeviceInvitation> InviteFriend(CancellationToken ct)
     {
         try { return await Send<DeviceInvitation>(HttpMethod.Post, "api/users/invite", null, ct); }

@@ -221,6 +221,61 @@ public sealed class WorkspaceSession
         Commit(Data with { Foods = foods });
     }
 
+    public int ImportMobileFoods(IReadOnlyCollection<MobileInboxItem> items)
+    {
+        var known = (Data.ImportedMobileItems ?? []).ToHashSet(StringComparer.Ordinal);
+        var pending = items.Where(item => !known.Contains(item.Id)).DistinctBy(item => item.Id).ToArray();
+        if (pending.Length == 0) return 0;
+        var foods = Data.Foods.ToList();
+        var days = Data.Days.ToDictionary(day => day.Date);
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        foreach (var item in pending)
+        {
+            var product = item.Product;
+            if (string.IsNullOrWhiteSpace(item.Id) || item.Id.Length > 160 || string.IsNullOrWhiteSpace(product.Id) ||
+                string.IsNullOrWhiteSpace(product.Name) || !product.HasCompleteNutrition || !FoodDetails.IsValid(product.Details) ||
+                item.Date.Year < 2000 || string.IsNullOrWhiteSpace(item.Meal) || item.Meal.Length > 80 || item.Grams is <= 0 or > 10000)
+                throw new InvalidOperationException("Не удалось получить продукт с телефона.");
+            var food = product.ToFood();
+            var index = foods.FindIndex(existing => existing.CatalogId == food.CatalogId ||
+                !string.IsNullOrEmpty(food.Barcode) && existing.Barcode == food.Barcode);
+            if (index < 0) foods.Add(food);
+            else
+            {
+                // Scanning adds the item to the library; it must not replace a
+                // recipe or a nutrition correction already made on this PC.
+                food = food with { Id = foods[index].Id };
+            }
+            var day = days.TryGetValue(item.Date, out var savedDay) ? savedDay : Day(item.Date);
+            var meals = day.Meals.ToList();
+            var mealIndex = meals.FindIndex(meal => string.Equals(meal.Name, item.Meal, StringComparison.OrdinalIgnoreCase));
+            if (mealIndex < 0)
+            {
+                var template = Data.Profile.MealTemplates.FirstOrDefault(meal => string.Equals(meal.Name, item.Meal, StringComparison.OrdinalIgnoreCase));
+                var clock = TimeOnly.TryParse(item.MealTime, System.Globalization.CultureInfo.InvariantCulture, out var selectedTime) ? selectedTime :
+                    template?.Time ?? (item.Meal switch { "Завтрак" => new TimeOnly(8, 30), "Обед" => new TimeOnly(13, 0), "Перекус" => new TimeOnly(16, 0), "Ужин" => new TimeOnly(19, 30), _ => new TimeOnly(12, 0) });
+                meals.Add(new Meal(Guid.NewGuid(), template?.Id ?? MobileGuid("meal:" + item.Meal), item.Meal, clock, []));
+                mealIndex = meals.Count - 1;
+            }
+            var entryId = MobileGuid("entry:" + item.Id);
+            if (!day.Meals.Any(meal => meal.Entries.Any(entry => entry.Id == entryId)))
+            {
+                var kind = item.Kind == "planned" || item.Date > today ? EntryKind.Planned : EntryKind.Eaten;
+                var entry = new FoodEntry(entryId, new(food.Id, food.Name, food.Per100)
+                    { Unit = food.Unit, GramsPerMillilitre = food.GramsPerMillilitre, Details = food.Details }, item.Grams, kind)
+                    { AddedAt = DateTimeOffset.UtcNow };
+                meals[mealIndex] = meals[mealIndex] with { IsSkipped = false, Entries = [.. meals[mealIndex].Entries, entry] };
+            }
+            day = day with { Meals = meals };
+            days[item.Date] = day with { Status = item.Date > today ? DayStatus.Planned : item.Date < today && day.HasActualRecord ? DayStatus.Closed : DayStatus.Open };
+        }
+        Commit(Data with { Foods = foods, Days = days.Values.OrderBy(day => day.Date).ToList(), ImportedMobileItems = (Data.ImportedMobileItems ?? [])
+            .Concat(pending.Select(item => item.Id)).Distinct(StringComparer.Ordinal).ToList() });
+        return pending.Length;
+    }
+
+    private static Guid MobileGuid(string value) => new(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)).AsSpan(0, 16));
+
     public void SaveProfile(Profile profile, WeightEntry? weight = null)
     {
         if (!profile.DefaultTarget.Split.IsValid) throw new ArgumentException("Сумма процентов БЖУ должна быть равна 100%.");

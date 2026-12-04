@@ -52,14 +52,18 @@ public partial class MainWindow
             ? kind == ActivityKind.Steps ? "Настроить расчёт" : "—"
             : ActivityEnergy(day.ActivityCalories(kind), "+");
         var ledger = BalanceLedger.Before(_session.Data.Days, date);
-        UIElement ActivityPart(string icon, string label, string number)
+        UIElement ActivityPart(string icon, string label, UIElement number)
         {
-            return Between(H(M(icon == "workout" ? WorkoutIcon() : Icon(icon, 20, "#79668F"), right: 10), T(label, BodySize, Ink, true)), M(T(number, CaptionSize, "#65546F"), left: 10, right: 16));
+            return Between(H(M(icon == "workout" ? WorkoutIcon() : Icon(icon, 20, "#79668F"), right: 10), T(label, BodySize, Ink, true)), M(number, left: 10, right: 16));
         }
         if (!future)
         {
             var segments = new Grid();
-            UIElement[] items = [ActivityPart("\uE805", steps.ToString("N0", Ru) + " шагов", Credit(ActivityKind.Steps)), ActivityPart("workout", workout > 0 ? workout + " мин тренировки" : "Тренировка", workout > 0 ? Credit(ActivityKind.Workout) : "—"), ActivityPart("\uE8D4", "Баланс недели", Sign(ledger.FoodReserve) + " ккал")];
+            UIElement[] items = [
+                ActivityPart("\uE805", steps.ToString("N0", Ru) + " шагов", T(Credit(ActivityKind.Steps), CaptionSize, "#65546F")),
+                ActivityPart("workout", workout > 0 ? workout + " мин тренировки" : "Тренировка", T(workout > 0 ? Credit(ActivityKind.Workout) : "—", CaptionSize, "#65546F")),
+                ActivityPart("\uE8D4", "Баланс недели", BalanceValue(ledger, CaptionSize, "#65546F"))
+            ];
             for (var i = 0; i < items.Length; i++)
             {
                 segments.ColumnDefinitions.Add(new());

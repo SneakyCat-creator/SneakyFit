@@ -67,10 +67,8 @@ public static class SmartTargets
             if (day.Meals.Count > 0 && day.Meals.All(m => m.IsSkipped)) return "Все приёмы пропущены";
             return day.Meals.Any(m => m.IsSkipped) ? "Есть пропущенные приёмы" : "Нет записей о еде";
         }
-        if (day.Target.MaintenanceCalories is not { } maintenance)
-            return day.Available < -100 ? "Перебор" : day.Available > 100 ? "Ниже нормы" : "В норме";
-        var delta = day.Total(EntryKind.Eaten).Calories - maintenance - day.MovementCalories;
-        var tolerance = maintenance * .05m;
-        return delta > tolerance ? "Перебор" : delta < -tolerance ? "Дефицит" : "Баланс";
+        var balance = BalanceLedger.ForDay(day).Combined;
+        var tolerance = day.Target.Automatic ? day.Target.Calories * .05m : 100m;
+        return balance < -tolerance ? "Переедание" : balance > tolerance ? "Дефицит" : "Баланс";
     }
 }

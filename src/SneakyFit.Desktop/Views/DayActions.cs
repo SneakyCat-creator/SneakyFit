@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using SneakyFit.Application;
 using SneakyFit.Domain;
 using SneakyFit.Desktop.Controls;
@@ -54,6 +55,30 @@ public partial class MainWindow
     private void BalanceDrawer() => ActivityDrawer();
     private static string ActivityValue(decimal kcal, string prefix) => kcal is > 0 and < 1 ? "<1" : prefix + N(kcal);
     private static string ActivityEnergy(decimal kcal, string prefix) => ActivityValue(kcal, prefix) + " ккал";
+
+    private static string RecordedCredit(decimal kcal, bool missingEstimate)
+    {
+        if (missingEstimate && kcal == 0) return "—";
+        return (missingEstimate ? "от " : "") + ActivityEnergy(kcal, "+");
+    }
+
+    private static TextBlock BalanceValue(BalanceLedger balance, double size, string color, bool bold = false)
+    {
+        if (!balance.IncludesFood && !balance.IncludesActivityEstimate) return T("—", size, Muted);
+
+        static string SignedCalories(decimal value) => Sign(Math.Round(value, MidpointRounding.AwayFromZero));
+        var result = T(SignedCalories(balance.Combined) + " ккал", size, color, bold);
+        var food = balance.IncludesFood ? SignedCalories(balance.FoodReserve) : "—";
+        result.Inlines.Add(new Run(" (" + food + ")")
+        {
+            FontSize = Math.Max(CaptionSize, size * .72),
+            FontWeight = FontWeights.Normal,
+            Foreground = B(Muted)
+        });
+        if (balance.MissingStepEstimate || balance.MissingWorkoutEstimate)
+            result.ToolTip = "В итог вошла активность с известным расходом калорий.";
+        return result;
+    }
 
     private void ActivityDrawer()
     {
@@ -135,22 +160,40 @@ public partial class MainWindow
 
         var balance = S(
             T("Баланс недели", HeadingSize, Ink, true),
-            M(T(Sign(ledger.FoodReserve) + " ккал", MetricSize, Purple, true), top: 8),
-            M(T("Баланс еды за 7 дней", CaptionSize, Muted), top: 2, bottom: 16),
+            M(BalanceValue(ledger, MetricSize, Purple, true), top: 8),
+            M(T("За 7 дней. Итог с активностью, в скобках — только еда.", CaptionSize, Muted), top: 2, bottom: 12),
             Surface(S(
-                Between(T("Шаги", BodySize, Ink), T(ActivityValue(ledger.StepsCredit, "+"), SubheadingSize, Mint, true)),
-                M(Between(T("Тренировки", BodySize, Ink), T(ActivityValue(ledger.WorkoutsCredit, "+"), SubheadingSize, Mint, true)), top: 8)
+                Between(T("Шаги", BodySize, Ink), T(RecordedCredit(ledger.StepsCredit, ledger.MissingStepEstimate), SubheadingSize, Mint, true)),
+                M(Between(T("Тренировки", BodySize, Ink), T(RecordedCredit(ledger.WorkoutsCredit, ledger.MissingWorkoutEstimate), SubheadingSize, Mint, true)), top: 8)
             ), "#E8F3EA", 14, 14)
         );
 
-        foreach (var past in _session.Data.Days.Where(d => d.Date < date && d.Date >= date.AddDays(-7)).OrderByDescending(d => d.Date))
+        var historyEnd = BalanceLedger.HistoryEnd(date);
+        for (var offset = 1; offset <= 7; offset++)
         {
+            var historyDate = historyEnd.AddDays(-offset);
+            var past = _session.Data.Days.FirstOrDefault(d => d.Date == historyDate);
+            var values = S();
+            if (past is null) values.Children.Add(T("—", BodySize, Muted));
+            else
+            {
+                var daily = BalanceLedger.ForDay(past);
+                var amount = BalanceValue(daily, BodySize, daily.Combined < 0 ? Coral : Mint, true);
+                amount.TextAlignment = TextAlignment.Right;
+                values.Children.Add(amount);
+                var contributions = new List<string>();
+                if (past.RecordedActivities.Any(a => a.Kind == ActivityKind.Steps))
+                    contributions.Add("Шаги " + RecordedCredit(daily.StepsCredit, daily.MissingStepEstimate));
+                if (past.RecordedActivities.Any(a => a.Kind == ActivityKind.Workout))
+                    contributions.Add("Тренировки " + RecordedCredit(daily.WorkoutsCredit, daily.MissingWorkoutEstimate));
+                if (contributions.Count > 0) values.Children.Add(M(T(string.Join(" · ", contributions), CaptionSize, Muted), top: 2));
+            }
             var historyRow = Between(
                 S(
-                    T(past.Date.ToString("ddd, d MMM", Ru), BodySize, Ink, true),
-                    M(T(Outcome(_session.Day(past.Date)), CaptionSize, Muted), top: 2)
+                    T(historyDate.ToString("ddd, d MMM", Ru), BodySize, Ink, true),
+                    M(T(past is null ? "Нет записей" : Outcome(past), CaptionSize, Muted), top: 2)
                 ),
-                M(T(past.HasFoodRecord ? Sign(past.Remaining) + " ккал" : "—", BodySize, past.Remaining < 0 ? Coral : Mint), left: 12)
+                M(values, left: 12)
             );
             balance.Children.Add(M(Surface(historyRow, "#FFFFFF", 12, 12), top: 8));
         }

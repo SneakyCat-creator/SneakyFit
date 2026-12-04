@@ -5,7 +5,7 @@ using Microsoft.Data.Sqlite;
 
 namespace SneakyFit.Backend;
 
-public sealed class Store
+public sealed partial class Store
 {
     private readonly string _connectionString;
     public Store(string path)
@@ -29,6 +29,7 @@ public sealed class Store
             PRAGMA user_version=1;
             """;
         command.ExecuteNonQuery();
+        InitializeMobile(db);
         using var columns = db.CreateCommand(); columns.CommandText = "PRAGMA table_info(custom_products)";
         bool hasSearchText; using (var reader = columns.ExecuteReader()) { hasSearchText = false; while (reader.Read()) hasSearchText |= reader.GetString(1) == "search_text"; }
         if (!hasSearchText)
@@ -136,7 +137,7 @@ public sealed class Store
     public Identity? Authenticate(string token)
     {
         if (token.Length != 43 || token.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))) return null;
-        using var db = Open(); using var command = Command(db, "SELECT user_id,id FROM devices WHERE token_hash=$hash AND revoked_at IS NULL", null, ("$hash", Hash(token)));
+        using var db = Open(); using var command = Command(db, "SELECT user_id,id FROM devices WHERE token_hash=$hash AND revoked_at IS NULL AND NOT EXISTS (SELECT 1 FROM mobile_devices WHERE device_id=devices.id)", null, ("$hash", Hash(token)));
         using var reader = command.ExecuteReader(); return reader.Read() ? new(reader.GetString(0), reader.GetString(1)) : null;
     }
     public bool RevokeDevice(string id)

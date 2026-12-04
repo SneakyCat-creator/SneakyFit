@@ -258,7 +258,7 @@ public partial class MainWindow
             if (found is null) { status.Text = "Штрихкод не виден. Попробуйте фото ближе или введите цифры."; return; }
             code.Text = found; status.Text = "Штрихкод найден"; await Lookup();
         });
-        Drawer("По штрихкоду", S(Field("Штрихкод", code), photo, M(preview, top: 16, bottom: 10), status, create), find);
+        Drawer("По штрихкоду", S(M(Primary("Сканировать телефоном", PairPhoneDrawer), bottom: 18), Field("Штрихкод", code), photo, M(preview, top: 16, bottom: 10), status, create), find);
         _releaseDrawer = lifetime.Cancel;
     }
     private static BitmapSource LoadBarcodePhoto(string path)

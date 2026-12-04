@@ -41,3 +41,12 @@ public sealed record CustomFoodRequest(string Name, string? Brand, string? Prepa
 }
 public sealed record DeviceCredentials(string Token, string UserId);
 public sealed record DeviceInvitation(string Invite, int ExpiresInSeconds);
+public sealed record MobilePairing(string Invite, int ExpiresInSeconds, string PairUrl);
+public sealed record MobileDevice(string Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset? LastSeenAt);
+public sealed record MobileDeviceList(List<MobileDevice> Devices);
+public sealed record MobileInboxItem(string Id, CatalogProduct Product, DateOnly Date, string Meal, decimal Grams)
+{
+    public string? MealTime { get; init; }
+    public string? Kind { get; init; }
+}
+public sealed record MobileInbox(List<MobileInboxItem> Items, bool HasMore);

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F6F1FC">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="referrer" content="no-referrer">
+  <title>SneakyFit · Сканер</title>
+  <link rel="manifest" href="/sneakyfit/manifest.webmanifest">
+  <link rel="icon" href="/sneakyfit/icon.svg?v=cat1" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="/sneakyfit/icon-180.png?v=cat1">
+  <link rel="stylesheet" href="/sneakyfit/scanner.css">
+  <script src="/sneakyfit/scanner.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <a class="wordmark" href="/sneakyfit/" aria-label="SneakyFit">
+        <img src="/sneakyfit/cat-face.png" width="44" height="40" alt="">
+        <img class="wordmark-name" src="/sneakyfit/sneakyfit-wordmark.png" height="28" alt="">
+      </a>
+      <details id="account" hidden>
+        <summary aria-label="Подключение"><span class="connection-dot"></span><span id="connection-label">Подключено</span></summary>
+        <div class="account-menu"><span id="device-name"></span><button id="install" class="quiet" hidden>Ярлык на главный экран</button><button id="disconnect" class="quiet">Отключить телефон</button></div>
+      </details>
+    </header>
+
+    <aside id="install-banner" class="install-banner" aria-label="Ярлык сканера" hidden>
+      <img src="/sneakyfit/icon-192.png?v=cat1" width="44" height="44" alt="">
+      <div><strong>Сканер на главном экране</strong>
+        <button id="install-action" class="install-action">Добавить ярлык</button></div>
+      <button id="install-later" class="close" aria-label="Скрыть предложение">×</button>
+    </aside>
+
+    <section id="welcome" class="welcome card">
+      <h1>Телефон + SneakyFit</h1>
+      <p id="welcome-status" role="status">Подключаю…</p>
+      <button id="paste-pair" class="primary" hidden>Ввести код подключения</button>
+      <button id="retry-session" class="secondary" hidden>Повторить</button>
+    </section>
+
+    <section id="scanner" hidden>
+      <div class="scan-heading"><h1>Сканер</h1><label class="portion" title="Количество в граммах или миллилитрах продукта"><input id="grams" aria-label="Количество, граммы или миллилитры" inputmode="decimal" type="number" min="1" max="10000" step="any" value="100"><span>г / мл</span></label></div>
+      <div class="destination">
+        <label><span class="sr-only">Дата</span><input id="date" type="date" aria-label="Дата приёма пищи" required></label>
+        <label><span class="sr-only">Приём пищи</span><select id="meal" aria-label="Приём пищи"><option>Завтрак</option><option>Обед</option><option>Перекус</option><option>Ужин</option></select></label>
+      </div>
+      <div id="viewfinder" class="viewfinder" data-state="ready">
+        <video id="video" autoplay muted playsinline aria-label="Камера сканера"></video>
+        <div class="camera-shade"></div>
+        <div class="scan-frame" aria-hidden="true"><i></i><i></i><i></i><i></i><div class="scan-line"></div></div>
+        <button id="torch" class="torch" aria-label="Включить фонарик" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M13 2 5 13h6l-1 9 9-13h-6l1-7Z"/></svg></button>
+        <div class="camera-copy" aria-live="polite" aria-atomic="true"><strong id="scan-status">Наведите на штрихкод</strong><span id="scan-detail"></span></div>
+        <button id="camera-start" class="primary camera-start" hidden>Включить камеру</button>
+      </div>
+      <div id="scan-actions" class="scan-actions" hidden>
+        <button id="add-missing" class="primary" hidden>Внести продукт</button>
+        <button id="retry-operation" class="primary" hidden>Повторить</button>
+        <button id="clear-result" class="secondary" hidden>Другой продукт</button>
+      </div>
+      <button id="manual" class="quiet manual">Ввести штрихкод</button>
+    </section>
+
+    <section id="success" class="success card" hidden>
+      <div class="success-mark" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none"><path d="m17 32 10 10 21-23" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <h1>Отправлено!</h1>
+      <p id="success-name"></p>
+      <p id="success-destination" class="muted"></p>
+      <button id="next" class="primary">Следующий продукт</button>
+    </section>
+
+  </main>
+
+  <dialog id="install-dialog"><div class="sheet"><div class="sheet-heading"><h2>Ярлык SneakyFit</h2><button type="button" class="close" data-close aria-label="Закрыть">×</button></div><p id="install-help"></p></div></dialog>
+  <dialog id="manual-dialog"><form id="manual-form" class="sheet"><div class="sheet-heading"><h2>Штрихкод</h2><button type="button" class="close" data-close aria-label="Закрыть">×</button></div><input id="manual-code" class="text-input barcode-input" aria-label="Штрихкод" inputmode="numeric" autocomplete="off" pattern="[0-9]{8}|[0-9]{12,14}" maxlength="14" required><p class="form-error" id="manual-error" role="alert"></p><button class="primary">Найти</button></form></dialog>
+  <dialog id="pair-dialog"><form id="pair-form" class="sheet"><div class="sheet-heading"><h2>Подключение</h2><button type="button" class="close" data-close aria-label="Закрыть">×</button></div><label class="field">Код или ссылка с ПК<input id="pair-code" class="text-input" autocomplete="off" spellcheck="false" required></label><p class="form-error" id="pair-error" role="alert"></p><button class="primary">Подключить</button></form></dialog>
+  <dialog id="product-dialog"><form id="product-form" class="sheet"><div class="sheet-heading"><h2>Новый продукт</h2><button type="button" class="close" data-close aria-label="Закрыть">×</button></div><p id="product-barcode" class="muted code"></p><label class="field">Название<input name="name" class="text-input" autocomplete="off" maxlength="200" required></label><label class="field">Марка<input name="brand" class="text-input" autocomplete="off" maxlength="120"></label><div class="nutrition-heading"><span>Пищевая ценность</span><select name="basis" aria-label="Единица пищевой ценности"><option value="100g">на 100 г</option><option value="100ml">на 100 мл</option></select></div><div class="nutrition"><label class="field">Ккал<input name="calories" class="text-input" type="number" inputmode="decimal" min="0" max="1500" step="any" required></label><label class="field">Белки<input name="protein" class="text-input" type="number" inputmode="decimal" min="0" max="100" step="any" required></label><label class="field">Жиры<input name="fat" class="text-input" type="number" inputmode="decimal" min="0" max="100" step="any" required></label><label class="field">Углеводы<input name="carbs" class="text-input" type="number" inputmode="decimal" min="0" max="100" step="any" required></label></div><p class="form-error" id="product-error" role="alert"></p><button class="primary">Сохранить и отправить</button></form></dialog>
+</body>
+</html>

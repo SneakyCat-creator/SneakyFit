@@ -38,9 +38,10 @@ public partial class MainWindow
             if (section == "КБЖУ") body.Children.Add(M(Tabs(["Ккал", "Белки", "Жиры", "Углеводы"], _macroTab, tab => { _macroTab = tab; redraw(); }), bottom: 15));
             values = data.Select(d => section == "Активность" ? d.RecordedActivities.Where(a => a.Kind == ActivityKind.Steps).Sum(a => (double)a.Steps) : _macroTab switch { "Белки" => (double)d.Total(EntryKind.Eaten).Protein, "Жиры" => (double)d.Total(EntryKind.Eaten).Fat, "Углеводы" => (double)d.Total(EntryKind.Eaten).Carbs, _ => (double)d.Total(EntryKind.Eaten).Calories }).ToArray(); labels = data.Select(d => d.Date.ToString("dd.MM")).ToArray(); unit = section == "Активность" ? "шагов" : _macroTab == "Ккал" ? "ккал" : "г"; label = section == "Активность" ? "Шаги" : _macroTab; bars = true; color = section == "Активность" ? Coral : Purple;
         }
-        var last = values.Length > 0 ? values[^1].ToString(bars ? "N0" : "0.0", Ru) : "—";
+        var valueFormat = unit switch { "кг" or "см" => "0.0#", "г" => "0.#", _ => "N0" };
+        var last = values.Length > 0 ? values[^1].ToString(valueFormat, Ru) : "—";
         body.Children.Add(Between(S(T(label, BodySize, Muted), M(H(T(last, LargeMetricSize, color, true), M(T(unit, BodySize, Muted), left: 10, top: 21)), top: 4)), period));
-        body.Children.Add(M(values.Length == 0 ? T("Здесь появятся ваши записи", SubheadingSize, Muted) : new ProgressChart { Values = values, Labels = labels, Bars = bars, Color = color }, top: 25));
+        body.Children.Add(M(values.Length == 0 ? T("Здесь появятся ваши записи", SubheadingSize, Muted) : new ProgressChart { Values = values, Labels = labels, Bars = bars, Color = color, ValueFormat = valueFormat }, top: 25));
         var goalPanel = S();
         if (section == "Вес")
         {
@@ -57,9 +58,9 @@ public partial class MainWindow
         root.Children.Add(Surface(body, "#FFFFFF", 28, 28));
         if (section == "Вес") root.Children.Add(M(Surface(goalPanel, "#E8F4DE", 24, 28), top: 20));
         var notes = new StackPanel();
-        if (section == "Вес") foreach (var entry in _session.Data.Weight.Where(w => DateOnly.FromDateTime(w.RecordedAt) >= start && DateOnly.FromDateTime(w.RecordedAt) <= today).OrderByDescending(w => w.RecordedAt)) notes.Children.Add(M(Between(T(entry.RecordedAt.ToString("d MMMM yyyy · HH:mm", Ru), BodySize, Muted), Btn(N(entry.Kilograms, "0.0") + " кг   ✎", () => MeasurementDrawer(false, existingWeight: entry), "#F3EEFC", Ink)), bottom: 10));
-        else if (section == "Параметры") foreach (var entry in _session.Data.Measurements.Where(m => m.Key == _measurementKey && m.Side == _measurementSide && DateOnly.FromDateTime(m.RecordedAt) >= start && DateOnly.FromDateTime(m.RecordedAt) <= today).OrderByDescending(m => m.RecordedAt)) notes.Children.Add(M(Between(T(entry.RecordedAt.ToString("d MMMM yyyy · HH:mm", Ru), BodySize, Muted), Btn(N(entry.Value, "0.#") + " см   ✎", () => MeasurementDrawer(true, entry), "#F3EEFC", Ink)), bottom: 10));
-        else notes.Children.Add(T("Среднее: " + (values.Length == 0 ? "—" : values.Average().ToString("0", Ru)) + " " + unit, SubheadingSize, Ink, true));
+        if (section == "Вес") foreach (var entry in _session.Data.Weight.Where(w => DateOnly.FromDateTime(w.RecordedAt) >= start && DateOnly.FromDateTime(w.RecordedAt) <= today).OrderByDescending(w => w.RecordedAt)) notes.Children.Add(M(Between(T(entry.RecordedAt.ToString("d MMMM yyyy · HH:mm", Ru), BodySize, Muted), Btn(N(entry.Kilograms, valueFormat) + " кг   ✎", () => MeasurementDrawer(false, existingWeight: entry), "#F3EEFC", Ink)), bottom: 10));
+        else if (section == "Параметры") foreach (var entry in _session.Data.Measurements.Where(m => m.Key == _measurementKey && m.Side == _measurementSide && DateOnly.FromDateTime(m.RecordedAt) >= start && DateOnly.FromDateTime(m.RecordedAt) <= today).OrderByDescending(m => m.RecordedAt)) notes.Children.Add(M(Between(T(entry.RecordedAt.ToString("d MMMM yyyy · HH:mm", Ru), BodySize, Muted), Btn(N(entry.Value, valueFormat) + " см   ✎", () => MeasurementDrawer(true, entry), "#F3EEFC", Ink)), bottom: 10));
+        else notes.Children.Add(T("Среднее: " + (values.Length == 0 ? "—" : values.Average().ToString(valueFormat, Ru)) + " " + unit, SubheadingSize, Ink, true));
         if (notes.Children.Count > 0) root.Children.Add(M(Surface(notes), top: 20));
         return root;
     }

@@ -130,7 +130,7 @@ public partial class MainWindow
             if (!IsAdviceApplicable(task) || !CloseDrawer()) return;
             switch (task.Action)
             {
-                case AdviceAction.Profile: _menuTab = "Настройки"; Navigate("profile"); break;
+                case AdviceAction.Profile: OpenPersonalSettings(); break;
                 case AdviceAction.Weight: MeasurementDrawer(false); break;
                 case AdviceAction.Measurement:
                     _measurementKey = task.MeasurementKey ?? "waist"; _measurementSide = task.Side; MeasurementDrawer(true); break;
